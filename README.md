@@ -36,8 +36,8 @@ Open the game's own WAiNK scanner and hold **WAiNK IT** (**R1 / RB**) on somethi
 
 - GTA VI **1.0.2.1**. Other versions are not supported.
 - [VISE](https://github.com/letilav0/VISE). Developed with a lightly modified 0.9.5, and not tested yet with the standard version.
-- Linux with **PengVIn**.
-- A controller: leaving WAiNK by itself after a hack needs one.
+- Linux with **PengVIn**. For Windows, see below.
+- A controller. On Linux, WAiNK then closes by itself when you access a camera or a dashcam.
 
 ## Install
 
@@ -51,7 +51,15 @@ Do not run it together with Patchbay.
 
 ### Windows
 
-Not supported for now. Part of this mod is a native Linux module, and it would need a Windows version of that module.
+**Experimental: not tested yet.** All the hacks should work. Only the small Linux module is missing, and it does one thing: close WAiNK cleanly for you. Without it:
+
+- After **Access camera** or **Access dashcam**, press **Circle / B** yourself to put WAiNK away. If you do not, the picture comes up after about 4 seconds anyway.
+- The game's card for a scooter may flash up for a moment at the end of a scan.
+
+1. Download `waink-it-2.0-v2.0.29-vise-scripts.zip` from the **Releases** page.
+2. Extract it into the folder that already holds VISE's `scripts` folder, and let the folders merge.
+
+If you try it, please open an issue to say how it went.
 
 ## Known limits
 
