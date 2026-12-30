@@ -8,6 +8,14 @@ A single-player mod for GTA VI on PC.
 
 ![WAiNK IT 2.0: cash machine](media/2-cash-machine.gif)
 
+## Where it comes from
+
+The main inspiration is **[Patchbay](https://github.com/abyssalcurse/Patchbay) by abyssalcurse**, and this mod is built on its code. Patchbay is a full city-hacking mod, with its own phone app, drones and much more. Go and try it if that is what you want.
+
+I wanted something **much lighter and vanilla friendly**: no app, no battery, no drones, no extra screens. Just the WAiNK scanner the game already has, with a few more things to do with it.
+
+## How it works
+
 Open the game's own WAiNK scanner and hold **WAiNK IT** (**R1 / RB**) on something. Once it is identified, its hacks join the game's own list. No new app, no extra screen.
 
 ## What you can hack
