@@ -1,0 +1,74 @@
+# WAiNK IT 2.0
+
+**What you scan with WAiNK can be hacked: cars, cameras and cash machines.**
+
+A single-player mod for GTA VI on PC.
+
+![Cameras](media/1-cameras.gif)
+
+![Cash machine](media/2-cash-machine.gif)
+
+Open the game's own WAiNK scanner and hold **WAiNK IT** (**R1 / RB**) on something. Once it is identified, its hacks join the game's own list. No new app, no extra screen.
+
+## What you can hack
+
+| Target | Hacks |
+|---|---|
+| Any car | **Trigger alarm**, **Access dashcam** |
+| Electric vehicles | **Stall engine** and **Remote drive** as well |
+| Security cameras | **Access camera**, **Disable camera** |
+| Cash machines | **Hack ATM**: real banknotes fall out, and you pick them up. Each machine then stays empty for an hour |
+
+## Be discreet
+
+- Scanning a camera looks suspicious: staff and passers-by who see you react.
+- Hacking a cash machine is a crime. A police officer who sees it means a star, and a witness may call the police.
+
+## Requirements
+
+- GTA VI **1.0.2.1**. Other versions are not supported.
+- [VISE](https://github.com/letilav0/VISE). Developed with a lightly modified 0.9.5, and not tested yet with the standard version.
+- Linux with **PengVIn**.
+- A controller: leaving WAiNK by itself after a hack needs one.
+
+## Install
+
+### Linux (PengVIn)
+
+1. Download `waink-it-2.0.29-pengvin.zip` from the **Releases** page.
+2. Extract the `waink_it_2` folder into PengVIn's `mods` folder, usually `~/.local/share/PengVIn/mods`.
+3. Turn on VISE and WAiNK IT 2.0 in PengVIn, then restart the game.
+
+Do not run it together with Patchbay.
+
+### Windows
+
+Not supported for now. Part of this mod is a native Linux module, and it would need a Windows version of that module.
+
+## Known limits
+
+- People cannot be hacked.
+- A car's alarm can be offered even when the game says it has no security.
+- The camera picture can look dark in HDR.
+
+## Build from source
+
+`./build.sh` compiles the small native module with any C compiler and puts the archives in `dist/`.
+
+## Make it yours
+
+Fork it, take it apart, fix what bothers you, or use it as the starting point for your own mod. You do not need to ask. The licence only asks that you keep the credits and share your version's source under the same terms.
+
+## Credits
+
+- **[Patchbay](https://github.com/abyssalcurse/Patchbay) 0.73.5 by abyssalcurse** (MIT): this mod is built on it. Its drones, phone app and voices are not included.
+- PengVIn (GPL-3.0): `pengvin_mod.h`, the mod interface
+- [VISE](https://github.com/letilav0/VISE) by letilav0 (MIT): the script engine this mod runs on
+
+Vibe-coded with Claude, tested in the game by hand.
+
+## Licence
+
+[GPL-3.0-or-later](LICENSE) for what is new here. Patchbay's own code stays under the MIT licence: see [`licenses`](licenses).
+
+This is an unofficial fan project, not affiliated with Rockstar Games or Take-Two Interactive. It contains no game files.

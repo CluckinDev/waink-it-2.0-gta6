@@ -1,0 +1,8 @@
+name = "WAiNK IT 2.0"
+version = "2.0.29"
+author = "CluckinDev, based on Patchbay by abyssalcurse"
+description = "What you scan with WAiNK can be hacked: cars, cameras and cash machines."
+library = "libwaink_it_2.so"
+requires = ["vise"]
+enabled = true
+abi = "1.0"
