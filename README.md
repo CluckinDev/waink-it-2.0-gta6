@@ -4,9 +4,9 @@
 
 A single-player mod for GTA VI on PC.
 
-![Cameras](media/1-cameras.gif)
+![WAiNK IT 2.0: cameras](media/1-cameras.gif)
 
-![Cash machine](media/2-cash-machine.gif)
+![WAiNK IT 2.0: cash machine](media/2-cash-machine.gif)
 
 Open the game's own WAiNK scanner and hold **WAiNK IT** (**R1 / RB**) on something. Once it is identified, its hacks join the game's own list. No new app, no extra screen.
 
@@ -35,7 +35,7 @@ Open the game's own WAiNK scanner and hold **WAiNK IT** (**R1 / RB**) on somethi
 
 ### Linux (PengVIn)
 
-1. Download `waink-it-2.0.29-pengvin.zip` from the **Releases** page.
+1. Download `waink-it-2.0-v2.0.29-pengvin.zip` from the **Releases** page.
 2. Extract the `waink_it_2` folder into PengVIn's `mods` folder, usually `~/.local/share/PengVIn/mods`.
 3. Turn on VISE and WAiNK IT 2.0 in PengVIn, then restart the game.
 

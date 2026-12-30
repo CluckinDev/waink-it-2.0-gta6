@@ -8,5 +8,5 @@ mkdir -p dist/pengvin
 cp -r waink_it_2 dist/pengvin/
 cp README.md LICENSE dist/pengvin/waink_it_2/
 if [ -d licenses ]; then cp -r licenses dist/pengvin/waink_it_2/; fi
-(cd dist/pengvin && zip -qrX ../waink-it-2.0.29-pengvin.zip waink_it_2)
+(cd dist/pengvin && zip -qrX ../waink-it-2.0-v2.0.29-pengvin.zip waink_it_2)
 rm -rf dist/pengvin dist/vise
