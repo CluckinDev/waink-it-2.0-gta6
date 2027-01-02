@@ -57,6 +57,7 @@ end
 Cams.start = function(given)
 	kit = given
 	Cams.listen()
+	Cams.curious = atm_file and Atms.curious or function() end
 	if atm_file then Atms.start(kit, Cams.tag, Cams.frame) else kit.log("no cash machines: lib/patchbay_atms.luau is missing or another version") end
 	if safe_file then Safes.start(kit, Cams.shops()) else kit.log("no safes: lib/patchbay_safes.luau is missing or another version") end
 end
@@ -371,6 +372,28 @@ Cams.blind = function(c)
 	kit.sound("won")
 	Cams.suspicious()
 	return true
+end
+
+-- The power is cut (lib/patchbay_atms.luau): every camera of the shop the box belongs to goes out, as above and for good. How many.
+if atm_file then
+	Atms.dark = function(p)
+		local site = shop_of(p)
+		if site == nil then return 0 end
+		local n = 0
+		for i = 0, math.min(count_of(site, CAMERA), 32) - 1 do
+			if kit.call("SCRIPT::_TRIGGER_ROBBERY_ITEM_EVENT", "u32,i32,i32,h,u32->", site, CAMERA, i, NOBODY, OUT) then n = n + 1 end
+		end
+		for _, c in pairs(Cams.all) do
+			if not c.dead and math.abs(c.x - p.x) + math.abs(c.y - p.y) < 80 and device_of(c, site) ~= nil then c.dead = true end
+		end
+		return n
+	end
+	Atms.works = function(ped, p)
+		local site = shop_of(p)
+		if site == nil then return false end
+		local ok, yes = kit.call("SCRIPT::_IS_MEMBER_OF_ROBBERY_SITE", "h,u32,b->b", ped, site, false)
+		return ok and yes == true
+	end
 end
 
 -- Pointing WAiNK at a camera looks suspicious. Whoever sees you at it, the people of the shop above all, is told so by the game's own event, and what they do

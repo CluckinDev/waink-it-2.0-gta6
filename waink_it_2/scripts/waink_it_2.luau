@@ -3391,16 +3391,17 @@ wheel.alarm = function(veh)
 		log("car alarms do not work here")
 		return false
 	end
-	effect(1.5, nil, function()
-		if not exists(veh) or (wheel.alarms or 0) >= 4 then return end
-		wheel.alarms = (wheel.alarms or 0) + 1
+	call("VEHICLE::_SET_VEHICLE_ALARM_TIME", "h,i32->", veh, 20000) -- the game's own: 60 s or more
+	effect(20.5, nil, function()
+		if not exists(veh) then return end
 		local ok, on = call("VEHICLE::IS_VEHICLE_ALARM_ACTIVATED", "h->b", veh)
-		log("car alarm going: " .. tostring(ok and on))
-	end)
+		if ok and on then call("VEHICLE::_STOP_VEHICLE_ALARM", "h,b->", veh, false) end
+		log("alarm over, forced: " .. tostring(ok and on))
+	end, true)
 	return true
 end
 
--- Alarm and lights, and up to four people on foot nearby walk over to look before they go on with their day.
+-- Alarm and lights, and people nearby come to look (Atms.curious).
 -- busy: who is on their way to another car already, when several go off at once.
 -- Up to so many people nearby go over to something, film it or look on. busy: those who have something to do already. near: metres, pace: 1 walks, 2 runs.
 wheel.crowd = function(thing, busy, most, near_by, pace)
@@ -3413,8 +3414,7 @@ wheel.crowd = function(thing, busy, most, near_by, pace)
 			if ok and theirs ~= true then
 				table.insert(came, ped)
 				if busy ~= nil then busy[ped] = true end
-				go_to(ped, thing, near_by, pace)
-				near.perform(ped, #came % 2 == 1 and { "stand_cellphone_camera", "stand_armscrossed" } or { "stand_armscrossed", "stand_cellphone_camera" }, 9, 7)
+				Cams.curious(ped, thing, near_by, pace)
 			end
 		end
 	end
@@ -4345,8 +4345,8 @@ end
 ctl.decoy.dress = function()
 	local d = ctl.decoy
 	local l = d.LOOKS[d.look]
-	call("ENTITY::SET_ENTITY_VISIBLE", "h,b->", d.ent, l.visible)
 	if l.visible then call("ENTITY::SET_ENTITY_ALPHA", "h,i32,b->", d.ent, 0, false) end
+	call("ENTITY::SET_ENTITY_VISIBLE", "h,b->", d.ent, l.visible)
 	call("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", d.ent, l.solid, l.solid, false)
 	call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", d.ent, true)
 	d.since = S.clock
@@ -4395,14 +4395,14 @@ ctl.decoy.find = function()
 	for _, veh in ipairs(d.around(d.x, d.y, d.z)) do
 		local ok, model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", veh)
 		if not d.before[veh] and ok and model == d.MODEL then
-			d.ent, d.made, d.taken = veh, false, nil
+			d.ent, d.made, d.taken, d.born = veh, false, nil, S.clock
 			call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", veh, true, true)
 			return d.dress()
 		end
 	end
 	if S.clock - d.asked > 6 then
 		log("decoy: the scooter did not appear")
-		d.made, d.off = false, true
+		d.made, d.off, d.up_by = false, d.up_by == 0, 0
 		d.drop()
 	end
 end
@@ -4423,7 +4423,7 @@ ctl.decoy.tend = function()
 	local x, y, z, on, along, ex, ey, ez, vx, vy, vz, yaw = d.spot(t)
 	if x == nil then return end
 	d.near = on and t.ent or nil
-	-- Once it is scanned the scooter has done its work: with it gone the game does not show its card, which is about a scooter.
+	-- Once it is scanned the scooter goes, or the game shows its card.
 	if ctl.known[t.ent] ~= nil then
 		if d.ent == nil then return end
 		local ok, done = call("PLAYER::_GET_IS_BLOCKED_ENTITY_FOR_PLAYER_TARGETING", "i32,h->b", 0, d.ent)
@@ -4446,9 +4446,10 @@ ctl.decoy.tend = function()
 			local ok, loaded = call("STREAMING::HAS_MODEL_LOADED", "u64->b", d.MODEL)
 			if not (ok and loaded == true) then return end
 			d.before = {}
-			for _, veh in ipairs(d.around(x, y, z)) do d.before[veh] = true end
+			for _, veh in ipairs(d.around(x, y, z + (d.up_by or 25))) do d.before[veh] = true end
 		end
 		if not d.made then
+			z = z + (d.up_by or 25) -- the game fades it in for 1 s: overhead
 			local ok, state = call("VISE::_CREATE_VEHICLE", "u64,v3,f32->i32", d.MODEL, x, y, z, 0)
 			if not ok or state == -1 then
 				log("decoy: the game refused it")
@@ -4463,17 +4464,19 @@ ctl.decoy.tend = function()
 		d.ent = nil
 		return d.drop()
 	end
-	-- It is a good deal bigger than what it hangs on. So it is only there while you look at that, its middle where you look and its narrow side to you,
-	-- and out of sight otherwise.
+	-- Bigger than what it hangs on, so only there while you look at that, its narrow side to you.
 	if d.up == nil then
 		local least, most = ctl.extent(d.MODEL)
 		d.up = least ~= nil and (least[3] + most[3]) / 2 or 0.5
 	end
 	if on then
 		if d.was_on == false then d.dress() end
+		local s = ctl.scanned -- it stays put while scanned: WAiNK follows it, and lost it
+		s = d.taken and s and s.t and s.t.ent == t.ent
+		if s then call("ENTITY::SET_ENTITY_ALPHA", "h,i32,b->", d.ent, 0, false) end
 		local far = math.max(0.5, along - ({ 0.5, 0.1, 1 })[(d.misses or 0) % 3 + 1])
 		call("ENTITY::SET_ENTITY_HEADING", "h,f32->", d.ent, yaw)
-		call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,b->", d.ent, ex + vx * far, ey + vy * far, ez + vz * far - d.up, false, false, false, false)
+		call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,b->", d.ent, ex + vx * far, ey + vy * far, ez + vz * far - d.up - (S.clock < d.born + 1 and -25 or 0), false, false, false, false)
 	elseif d.was_on ~= false then
 		call("ENTITY::SET_ENTITY_VISIBLE", "h,b->", d.ent, false) -- not seen, not taken
 	end
@@ -4630,7 +4633,7 @@ local function run_scan(dt)
 			ctl.wave.stop(scan.t.ent)
 		else
 			scan.held = scan.held + dt
-			if ctl.decoy.on(scan.t.ent) and scan.held < 0.4 then -- the game's wave is for the scooter nobody sees: it goes to the thing itself
+			if ctl.decoy.on(scan.t.ent) then -- the game's wave is for the scooter nobody sees: it goes to the thing itself
 				call("GRAPHICS::_ANIMPOSTFX_SET_TARGET_ENTITY", "u32,h->", ctl.wave.FX, scan.t.ent)
 			end
 			-- The game is to give up its scan, or the card of a scooter comes up for a moment, with the scooter gone too: a scan once begun goes on for as long as R1
@@ -4750,7 +4753,7 @@ ctl.waink = function(dt)
 	ctl.up_for = me ~= nil and ctl.now.DPAD_UP == true and not ctl.now.LB and not ctl.now.RB and ctl.up_for + dt or 0
 	local ok, on = call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", me, true)
 	on = ok and on == true
-	if S.waink and ctl.edge.B then ctl.hidden = S.clock + 1.2 end -- BACK: the lines go with it
+	if S.waink and (ctl.edge.B or ctl.edge.DPAD_DOWN) then ctl.hidden = S.clock + 1.2 end -- BACK: the lines go with it
 	if not S.waink then
 		if ctl.up_for > 0.35 and S.mode == nil and not S.deck and S.job == nil and my_car() == nil and not ctl.scan then
 			S.waink, ctl.waink_at, ctl.waink_seen, ctl.waink_gone, ctl.hidden = true, S.clock, false, 0, 0
@@ -4765,7 +4768,7 @@ ctl.waink = function(dt)
 	end
 	local gone = age > 1.5 and (ctl.waink_seen and ctl.waink_gone > 0.5 or not ctl.waink_seen and (ctl.edge.DPAD_DOWN == true or age > 45))
 	if gone or (ctl.edge.B and not ctl.waink_seen) or S.mode ~= nil or S.deck or S.job ~= nil or my_car() ~= nil then
-		S.waink, ctl.waink_told, ctl.after = false, false, 0.3
+		S.waink, ctl.waink_told, ctl.after, ctl.calm = false, false, 0, false
 		ctl.put_away()
 	end
 end
@@ -4802,10 +4805,9 @@ do
 	local function wanted()
 		if S.leave ~= nil or S.away ~= nil and S.away.step == 0 then return {} end
 		if S.deck or S.puzzle ~= nil or (phone_open() and not S.waink) then return {} end
-		if S.job ~= nil then return { { "B", "Stop hacking" } } end
+		if S.job ~= nil then return {} end -- BACK gives it up
 		local out = {}
 		if S.scanning then
-			if S.clock < (ctl.hidden or 0) then return {} end
 			for i, b in ipairs(ctl.SLOTS) do
 				if ctl.offer[i] ~= nil then table.insert(out, { b, ctl.offer[i].name, ctl.offer[i].on }) end
 			end
@@ -6085,6 +6087,7 @@ ctl.run_buttons = function(dt)
 	ctl.waink(dt)
 	ctl.tend_job(dt)
 	S.scanning = S.waink == true and S.job == nil and S.mode == nil and S.leave == nil
+		and S.clock >= (ctl.hidden or 0) and not (ctl.waink_seen and ctl.waink_gone > 0.12) -- being put away: the buttons are the game's at once
 	if S.scanning then timed("scan", run_scan, dt) else S.targets, S.scan_timer, ctl.offer = {}, 0, {} end
 	timed("decoy", ctl.decoy.tend)
 end

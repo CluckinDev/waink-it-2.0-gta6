@@ -12,9 +12,27 @@ for _, name in ipairs({ "03a", "05a", "05b", "bankofliberty_01a", "bluecourt_01a
 for _, name in ipairs({ "drivethru_03a", "int_06a", "int_bankofliberty_01a", "int_fleeca_01a", "int_lombank_01a", "int_mazebank_01a", "int_shorefront_01a", "int_snb_01a" }) do
 	table.insert(Atms.MODELS, { name = "prop_am_atm_" .. name, level = 2 })
 end
+-- Drinks and snacks (2.1.0): the game sells them itself. Hacked, the next thing you buy there costs you nothing.
+for _, name in ipairs({ "soda_01a", "soda_02a", "water_01a", "coffee_01a", "snacks_01a", "cigarettes_01a" }) do
+	table.insert(Atms.MODELS, { name = "prop_am_vending_" .. name, level = 1, snack = true })
+end
+table.insert(Atms.MODELS, { name = "prop_am_gym_vending_machine_01a", level = 1, snack = true })
+-- Fuse boxes and the like (2.2.0), see "cut power".
+for _, name in ipairs({
+	"dock_electricbox_01a", "dock_electricbox_02a", "dock_electricbox_03a", "dock_electricbox_04a", "dock_electricbox_04b", "electricbox_01a", "electricbox_01b", "electricbox_02a", "electricbox_02b",
+	"electricbox_03a", "electricbox_03b", "electricbox_03c", "electricbox_03d", "electricbox_04a", "electricbox_04b", "electricbox_05a", "electricbox_05b", "electricbox_06a",
+	"electricbox_06b", "electricbox_07a", "electricbox_08a", "electricbox_09a", "electricbox_10a", "electricbox_11a", "electricbox_12a", "electricbox_13a", "electricbox_14a",
+	"electricbox_17a", "electricbox_18a", "electricbox_19a", "electricbox_20a", "electricbox_20b", "electricbox_21a", "electricbox_22a", "electricbox_22b", "electricbox_22c",
+	"electricbox_23a", "electricbox_24a", "electricbox_24b", "electricbox_24c", "electricbox_24d", "electricbox_24e", "electricbox_24f", "electricbox_24g", "electricbox_24h",
+	"electricbox_24i", "electricbox_25a", "electricbox_25b", "electricbox_25c", "electricbox_26a", "electricbox_27a", "electricbox_28a", "electricbox_29a", "electricbox_29b",
+	"electricbox_30a", "electricbox_31a", "electricbox_32a", "electricbox_33a", "electricbox_34a", "electricbox_34b", "electricbox_35a", "electricbox_36a", "electricbox_37a",
+	"electricbox_38a", "electricbox_39a", "electricbox_40a", "electricbox_41a", "electricbox_42a", "electricbox_44a", "electricbox_45a", "electricbox_47a", "electricbox_48a",
+	"electricbox_49a", "electricbox_50a", "electricbox_51a", "electricbox_55a", "electricbox_56a", "electricbox_56b", "fuse_box_01a", "fuse_box_02a", "ld_electricbox_01a",
+	"ld_electricbox_02a", "ld_electricbox_small_01a", "safetyswitch_01a", "safetyswitch_02a", "safetyswitch_03a", "switch_industrial_01a",
+}) do table.insert(Atms.MODELS, { name = "prop_am_" .. name, level = 1, power = true }) end
 local BUNDLES = { "prop_am_cs_cash_stack_01a", "prop_am_cs_cash_folded_01a", "prop_am_cs_cash_grab_01a", "prop_am_com_cash_bundle_01e" } -- the first that the game has and that fits
 local WALLET = 0x96F2DE61 -- from VISE's notes
-local REACH, REFILL, SHUT, LIES = 4, 3600, 300, 90 -- metres; seconds until it is full again, until it can be tried again, and until a bundle is gone
+local REACH, REFILL, SHUT, LIES = 15, 3600, 300, 90 -- metres; seconds until it is full again, until it can be tried again, and until a bundle is gone
 local PI = math.pi
 local kit, tag, frame = nil, nil, nil
 
@@ -30,9 +48,9 @@ Atms.note = function(ent, model, hz, dx, dy)
 	local key = math.floor(x + 0.5) .. ":" .. math.floor(y + 0.5)
 	local p = Atms.all[key]
 	if p == nil then
-		p = { x = x, y = y, z = z, id = tag(key), level = model.level, title = "CASH MACHINE", atm = true }
+		p = { x = x, y = y, z = z, id = tag(key), level = model.level, title = model.power and "ELECTRIC BOX" or model.snack and "VENDING MACHINE" or "CASH MACHINE", atm = true, snack = model.snack, power = model.power }
 		Atms.all[key], seen = p, seen + 1
-		if seen <= 8 then kit.log("cash machine: seen " .. p.id .. ", " .. string.sub(model.name, 13)) end
+		if seen <= 8 then kit.log((model.power and "electric box" or "cash machine") .. ": seen " .. p.id .. ", " .. string.sub(model.name, 9)) end
 	end
 	p.ent, p.hz, p.dx, p.dy = ent, hz, dx, dy
 	frame(p, model.name, hz)
@@ -227,7 +245,7 @@ local function watched()
 	end
 end
 
-local JACKPOT = { id = "jackpot", name = "Hack ATM", slot = 1, cost = 0, cool = 0, trace = 60, about = "It spits out cash", only = function(t) return t.cam.atm and not empty(t.cam) end }
+local JACKPOT = { id = "jackpot", name = "Hack ATM", slot = 1, cost = 0, cool = 0, trace = 60, about = "It spits out cash", only = function(t) return t.cam.atm and not t.cam.snack and not t.cam.power and not empty(t.cam) end }
 JACKPOT.run = function(t)
 	local p, me = t.cam, kit.player()
 	local x, y = kit.coords(me)
@@ -251,7 +269,754 @@ JACKPOT.run = function(t)
 	end)
 	return true
 end
-Atms.hacks = { JACKPOT }
+
+-- The machine sells as the game has it; what it takes from your wallet or your account is given back, once.
+local BANK, FREE, NEAR, MOST = 0x545AA73A, 90, 3, 25 -- your account, from VISE's notes; seconds you have to buy; metres; the dearest thing it may be
+local free = nil
+local function has(account)
+	local ok, n = kit.call("VISE::_ADD_CASH", "u32,i64->i64", account, 0)
+	return ok and type(n) == "number" and n >= 0 and n or nil
+end
+local function treat()
+	local f = free
+	if f == nil or kit.S.clock < f.look then return end
+	f.look = kit.S.clock + 0.2
+	if kit.S.clock > f.till then
+		free, f.p.empty, f.p.till = nil, false, 0
+		kit.log("vending machine: nothing bought in time")
+		return
+	end
+	local x, y = kit.coords(kit.player())
+	local near = x ~= nil and (f.p.x - x) * (f.p.x - x) + (f.p.y - y) * (f.p.y - y) < NEAR * NEAR
+	for account, before in pairs(f.had) do
+		local now = has(account)
+		if now ~= nil then
+			local paid = before - now
+			if near and paid > 0 and paid <= MOST then
+				kit.call("VISE::_ADD_CASH", "u32,i64->i64", account, paid)
+				free, f.p.till = nil, kit.S.clock + 600
+				kit.log("vending machine: $" .. paid .. " given back")
+				return
+			end
+			f.had[account] = now
+		end
+	end
+end
+local SNACK = { id = "snack", name = "Free item", slot = 1, cost = 0, cool = 0, trace = 60, about = "The next thing you buy is free", only = function(t) return t.cam.atm and t.cam.snack and not empty(t.cam) end }
+SNACK.run = function(t)
+	local p = t.cam
+	local x, y = kit.coords(kit.player())
+	if x == nil then return false end
+	if (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > REACH * REACH then return no("Too far: get within " .. REACH .. " m") end
+	if (p.till or 0) > kit.S.clock then return no("It has locked up") end
+	crime = { from = kit.S.clock, look = kit.S.clock + 1, saw = {}, count = 0 }
+	kit.lock("Free item", 0, nil, function()
+		if crime ~= nil then crime.till = kit.S.clock + 4 end
+		if not kit.exists(p.ent) then return no("Signal lost") end
+		p.empty, p.till = true, kit.S.clock + FREE
+		if free ~= nil then free.p.empty, free.p.till = false, 0 end
+		free = { p = p, till = p.till, look = 0, had = { [WALLET] = has(WALLET), [BANK] = has(BANK) } }
+		kit.log("vending machine: hacked, the next purchase is free")
+	end, function()
+		if crime ~= nil then crime.till = kit.S.clock end
+		p.empty, p.till = false, kit.S.clock + SHUT
+	end)
+	return true
+end
+
+---------------------------------------------------------------- cut power
+
+-- The cameras of the shop it stands in go out (lib/patchbay_cams.luau), the lamps around it too for a while, and one person nearby comes to have a look.
+-- They still notice everything on the way.
+local WALK, LOOK, OFF = 45, 8, 60 -- seconds to get there, to look at it, and that the lamps stay out; then the box can be used again
+
+-- Somebody wonders what that was: they stop, turn to it and say so, walk over, have a look round, and go back to what they were doing, the very spot of
+-- the game if they were at one. For everything of this mod that draws people.
+local LINES = { "GENERIC_SHOCKED", "GENERIC_SHOCKED_HIGH", "GENERIC_CURSE_HIGH" } -- the first their voice has
+local visits = {}
+local function say(ped)
+	for _, name in ipairs(LINES) do
+		local line = vise.joaat(name)
+		local ok, has = kit.call("AUDIO::DOES_CONTEXT_EXIST_FOR_THIS_PED", "h,u32,b->b", ped, line, true)
+		if ok and has == true then
+			local b = buffer.create(0x60) -- as the game's own scripts fill it in
+			for at, v in pairs({ [0x10] = line, [0x18] = 0xFFFFFFFF, [0x1C] = 0xA7D938A5, [0x20] = 1, [0x24] = 4, [0x28] = 2, [0x3C] = 2, [0x40] = 2, [0x44] = 0x00010101 }) do buffer.writeu32(b, at, v) end
+			local ok2, said = kit.call("AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE", "h,buf->b", ped, b)
+			return ok2 and said == true and name or name .. ", not said"
+		end
+	end
+	return "no line"
+end
+local function calm(ped)
+	local ok, fights = kit.call("PED::IS_PED_IN_COMBAT", "h,h->b", ped, kit.player())
+	return not (ok and fights == true)
+end
+-- To a spot next to the thing, given as metres to the east and north of its middle.
+local function walk_to(v, dx, dy, z, pace, near)
+	local hx, hy = kit.direction(0, kit.heading(v.ent))
+	local _, _, tz = kit.coords(v.ent)
+	kit.call("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY", "h,h,v3,f32,i32,f32,b,b,b,b,b->", v.ped, v.ent, dx * hy - dy * hx, dx * hx + dy * hy, z - (tz or z), pace, -1, near,
+		true, false, false, false, false)
+end
+local function face(v, x, y, z) kit.call("TASK::TASK_TURN_PED_TO_FACE_COORD", "h,v3,i32->", v.ped, x, y, z, 1500) end
+local function over(v, why)
+	visits[v.ped] = nil
+	if kit.exists(v.ped) then kit.call("PED::_CLEAR_PED_MAX_MOVE_BLEND_RATIO", "h->", v.ped) end
+	if kit.S.acting[v.ped] == v then kit.S.acting[v.ped] = nil end
+	if v.told then kit.log("curious: " .. why) end
+end
+local function home(v, why)
+	if v.told then kit.log("curious: " .. why) end
+	v.stage, v.since, v.still = "back", kit.S.clock, 0
+	kit.call("TASK::CLEAR_PED_TASKS", "h,b->", v.ped, true)
+	if v.staff then return over(v, "back to work") end
+	if v.moving then
+		kit.call("TASK::TASK_WANDER_STANDARD", "h,f32,i32->", v.ped, 10.0, 10)
+		return over(v, "walks on")
+	end
+	if v.point ~= nil then
+		local ok, there = kit.call("TASK::DOES_SCENARIO_POINT_EXIST", "h->b", v.point)
+		if ok and there == true then
+			kit.call("TASK::TASK_USE_SCENARIO_POINT", "h,h,i32,i32,b,b,u32,b,f32,b,b->", v.ped, v.point, 0, -1, true, false, 0, false, -1.0, false, false)
+			return
+		end
+		v.point = nil
+	end
+	local x, y = kit.coords(v.ent)
+	if x ~= nil then walk_to(v, v.hx - x, v.hy - y, v.hz, 1.0, 0.5) end
+end
+-- thing: what made the noise. dx, dy: where to stand, from its middle; without them, on their side of it. staff: somebody who works here.
+Atms.curious = function(ped, thing, near, pace, staff, dx, dy)
+	local x, y, z = kit.coords(ped)
+	local tx, ty, tz = kit.coords(thing)
+	if x == nil or tx == nil or visits[ped] ~= nil then return false end
+	if dx == nil then
+		local n = math.max(0.1, math.sqrt((x - tx) ^ 2 + (y - ty) ^ 2))
+		dx, dy = (x - tx) / n * near, (y - ty) / n * near
+	end
+	local v = { ped = ped, ent = thing, x = tx, y = ty, z = tz, dx = dx, dy = dy, pace = pace or 1.0, staff = staff, hx = x, hy = y, hz = z, h = kit.heading(ped) or 0,
+		stage = "hear", since = kit.S.clock, look = 0, still = 0, told = Atms.told < 12 }
+	Atms.told = Atms.told + 1
+	local ok, busy = kit.call("PED::IS_PED_USING_ANY_SCENARIO", "h,b->b", ped, true)
+	if ok and busy == true then
+		local ok2, point = kit.call("TASK::_GET_SCENARIO_POINT_PED_IS_USING", "h,b->h", ped, true)
+		if ok2 and type(point) == "string" and point ~= string.rep("\0", 16) then v.point = point end
+	else
+		local ok3, fast = kit.call("ENTITY::GET_ENTITY_SPEED", "h->f32", ped)
+		v.moving = ok3 and type(fast) == "number" and fast > 0.4
+	end
+	visits[ped], kit.S.acting[ped] = v, v
+	kit.call("PED::SET_PED_MAX_MOVE_BLEND_RATIO", "h,f32->", ped, v.pace) -- 1 is a walk: on their own they ran
+	kit.call("TASK::CLEAR_PED_TASKS", "h,b->", ped, true)
+	if v.told then kit.log(string.format("curious: %s, %.0f m away, was %s", staff and "one of the staff" or "a passer-by", math.sqrt((x - tx) ^ 2 + (y - ty) ^ 2),
+		v.point and "at a spot of the game" or busy == true and "busy, no spot" or v.moving and "walking" or "standing")) end
+	return true
+end
+Atms.told = 0
+
+local function visited()
+	local now, again = kit.S.clock, {}
+	for ped, v in pairs(visits) do
+		if now >= v.look then
+			v.look = now + 0.4
+			local x, y, z = kit.coords(ped)
+			local age = now - v.since
+			if x == nil or not kit.near.free(ped, true) or not calm(ped) or kit.S.acting[ped] ~= v then
+				over(v, "no longer, they are gone, hurt or have something else on their mind")
+			elseif not kit.exists(v.ent) and v.stage ~= "back" then home(v, "it is gone")
+			elseif v.stage == "hear" then
+				if not v.turned then
+					v.turned = true
+					face(v, v.x, v.y, v.z)
+				elseif not v.said and age > 0.7 then
+					v.said = say(ped)
+					if v.told then kit.log("curious: " .. v.said) end
+				elseif age > 2.2 then
+					v.stage, v.since = "go", now
+					walk_to(v, v.dx, v.dy, z, v.pace, 0.6)
+				end
+			elseif v.stage == "go" or v.stage == "back" then
+				local gx, gy = v.hx, v.hy
+				if v.stage == "go" then gx, gy = v.x + v.dx, v.y + v.dy end
+				local far = math.sqrt((x - gx) ^ 2 + (y - gy) ^ 2)
+				v.still = v.px ~= nil and math.abs(x - v.px) + math.abs(y - v.py) < 0.1 and v.still + 1 or 0
+				v.px, v.py = x, y
+				local there = far < 1 or far < 3.5 and v.still >= 3
+				if v.stage == "go" then
+					if there then
+						v.stage, v.since, v.still = "look", now, 0
+						face(v, v.x, v.y, v.z)
+						if v.told then kit.log(string.format("curious: there, %.1f m from the spot", far)) end
+					elseif age > WALK or v.still >= 12 then 
+						home(v, string.format("did not get there, %.0f m left", far))
+						if v.box ~= nil then -- somebody else, and not them again
+							v.box.tried = v.box.tried or {}
+							v.box.tried[ped] = true
+							table.insert(again, v.box)
+						end
+					end
+				elseif v.point ~= nil then
+					local ok, busy = kit.call("PED::IS_PED_USING_ANY_SCENARIO", "h,b->b", ped, true)
+					if ok and busy == true and there then over(v, "back at their spot")
+					elseif v.still >= 10 or age > WALK + 15 then
+						v.point, v.since, v.still = nil, now, 0
+						kit.call("TASK::TASK_USE_NEAREST_SCENARIO_TO_COORD", "h,v3,f32,i32,b,b,b,b->", ped, v.hx, v.hy, v.hz, 4.0, -1, false, false, false, false)
+						v.nearest = true
+					end
+				elseif there or age > WALK then
+					if not v.nearest then
+						local fx, fy = kit.direction(0, v.h)
+						face(v, x + fx * 5, y + fy * 5, z)
+					end
+					over(v, string.format("back, %.1f m from where they were", far))
+				end
+			elseif v.stage == "look" then
+				if not v.round and age > 1.6 then
+					v.round = true
+					kit.call("TASK::TASK_INVESTIGATE", "h,v3,i32,i32->", ped, v.x, v.y, v.z, 0, 0) -- the game's own way to look into something
+				elseif age > LOOK then home(v, "has seen enough") end
+			end
+		end
+	end
+	for _, p in ipairs(again) do
+		if p.empty and now < p.till then Atms.send(p) end
+	end
+end
+
+-- The nearest one who is free: first somebody in uniform (police, guards and so on, as the Undercover mod tells them apart), then who works here, then a passer-by.
+local NOBODY_SPECIAL = { civil = true, prisoner = true, gang = true }
+local function uniform(ped)
+	if not vise.exports.has("infiltration.metier") then return nil end
+	local ok, job = pcall(vise.exports.call, "infiltration.metier", ped)
+	return ok and type(job) == "string" and not NOBODY_SPECIAL[job] and job or nil
+end
+local function send_one(p)
+	local me, best, least, works, what = kit.player(), nil, nil, false, nil
+	for _, ped in ipairs(kit.folk()) do
+		local x, y, z = kit.coords(ped)
+		if ped ~= me and x ~= nil and not (p.tried and p.tried[ped]) and math.abs(z - p.z) < 5 and kit.S.acting[ped] == nil and kit.near.free(ped, true) and calm(ped) then
+			local far = math.sqrt((x - p.x) ^ 2 + (y - p.y) ^ 2)
+			if far > 2.5 and far < 40 then
+				local job = uniform(ped)
+				local staff = job == nil and far < 25 and Atms.works ~= nil and Atms.works(ped, p)
+				if job ~= nil or staff or far < 25 and kit.near.free(ped) then
+					local rank = far + (job and 0 or staff and 100 or 200)
+					if least == nil or rank < least then best, least, works, what = ped, rank, staff, job end
+				end
+			end
+		end
+	end
+	if best == nil then return kit.log("electric box: nobody near to come and look") end
+	if what ~= nil then kit.log("electric box: in uniform: " .. what) end
+	local fx, fy = front(p)
+	if Atms.curious(best, p.ent, 1.1, 1.0, works, fx * 1.1, fy * 1.1) then visits[best].box = p end
+end
+Atms.send = send_one
+
+-- The lamps around it: the game can set how strong those of one thing are, but not tell how strong they were, which differs from lamp to lamp. That is
+-- read from its memory (build 1.0.2.1, reading only), and a lamp it cannot be read for is left alone. The far lights of the city go out with them.
+local BASE, WIDE = 0x140000000, 2 -- rings of squares around the box
+local function read(a, n) return vise.memory.read(a, n) end
+local function u32(a) local b = read(a, 4) return b and buffer.readu32(b, 0) end
+local function u64(a) local b = read(a, 8) return b and buffer.readu32(b, 0) + buffer.readu32(b, 4) * 4294967296 end
+-- 64 bits as two halves, low one first.
+local function mul(al, ah, bl, bh)
+	local a0, a1, b0, b1 = al % 65536, al // 65536, bl % 65536, bl // 65536
+	local low, mid = a0 * b0, a1 * b0 + a0 * b1
+	local sum = low + (mid % 65536) * 65536
+	local carry = sum // 4294967296 + mid // 65536 + a1 * b1
+	local function part(x, y) return ((x % 65536) * y + ((x // 65536) * (y % 65536) % 65536) * 65536) % 4294967296 end
+	local h1, h2 = part(al, bh), part(bl, ah)
+	return sum % 4294967296, (carry + h1 + h2) % 4294967296
+end
+local function add(al, ah, bl, bh)
+	local l = al + bl
+	return l % 4294967296, (ah + bh + l // 4294967296) % 4294967296
+end
+local function roll(l, h, n) -- to the left, n under 32
+	return bit32.bor(bit32.lshift(l, n), bit32.rshift(h, 32 - n)), bit32.bor(bit32.lshift(h, n), bit32.rshift(l, 32 - n))
+end
+local function mix(l, h)
+	l = bit32.bxor(l, bit32.rshift(h, 1))
+	l, h = mul(l, h, 0xED558CCD, 0xFF51AFD7)
+	l = bit32.bxor(l, bit32.rshift(h, 1))
+	l, h = mul(l, h, 0x1A85EC53, 0xC4CEB9FE)
+	return bit32.bxor(l, bit32.rshift(h, 1)), h
+end
+local function hash(ent) -- of the 16 bytes that stand for a thing
+	local b = buffer.fromstring(ent)
+	local al, ah = mul(buffer.readu32(b, 0), buffer.readu32(b, 4), 0x114253D5, 0x87C37B91)
+	al, ah = roll(al, ah, 31)
+	al, ah = mul(al, ah, 0x2745937F, 0x4CF5AD43)
+	al, ah = roll(al, ah, 27)
+	al, ah = mul(al, ah, 5, 0)
+	al, ah = add(al, ah, 0x52DCE729, 0)
+	local bl, bh = mul(buffer.readu32(b, 8), buffer.readu32(b, 12), 0x2745937F, 0x4CF5AD43)
+	bl, bh = roll(bh, bl, 1) -- 33 to the left
+	bl, bh = mul(bl, bh, 0x114253D5, 0x87C37B91)
+	bl, bh = roll(bl, bh, 31)
+	bl, bh = add(bl, bh, al, ah)
+	bl, bh = mul(bl, bh, 5, 0)
+	bl, bh = add(bl, bh, 0x38495AB5, 0)
+	al, bl = bit32.bxor(al, 16), bit32.bxor(bl, 16)
+	al, ah = add(al, ah, bl, bh)
+	bl, bh = add(bl, bh, al, ah)
+	al, ah = mix(al, ah)
+	bl, bh = mix(bl, bh)
+	return (add(al, ah, bl, bh))
+end
+Atms.hash = hash
+local hashes, hashed = {}, 0 -- worked out once for each thing: it is long
+local function hash_of(ent)
+	local h = hashes[ent]
+	if h == nil then
+		if hashed > 4000 then hashes, hashed = {}, 0 end
+		h = hash(ent)
+		hashes[ent], hashed = h, hashed + 1
+	end
+	return h
+end
+-- How strong each of its lights is. nil: none, or it cannot be told.
+Atms.strong = function(ent)
+	local many, groups = u32(BASE + 0x7445E40), u64(BASE + 0x7445E48)
+	if many == nil or groups == nil or many < 1 or groups < 0x10000 or type(ent) ~= "string" or #ent ~= 16 then return nil end
+	local at, thing = bit32.rshift(hash_of(ent), 7), nil
+	for k = 0, 3 do
+		local b = read(groups + bit32.band(at + k * (k + 1) // 2, many - 1) * 0x190, 0x190)
+		if b == nil or buffer.len(b) < 0x190 then return nil end
+		for i = 0, 15 do
+			if buffer.readstring(b, 16 + i * 24, 16) == ent then
+				local p = buffer.readu32(b, 32 + i * 24) + buffer.readu32(b, 36 + i * 24) * 4294967296
+				thing = p > 0x10000 and u64(p + 0x18)
+			end
+		end
+		if thing ~= nil then break end
+	end
+	local h = thing and thing > 0x10000 and u32(thing + 0x9C)
+	if not h then return nil end
+	local t = read(BASE + 0xABBF3B0 + bit32.extract(h, 17, 5) * 0x238, 0x64)
+	if t == nil or buffer.len(t) < 0x64 then return nil end
+	local wide, which = buffer.readu32(t, 0x14), buffer.readu8(t, 0x60)
+	if wide == 0 or wide > 256 or which >= wide then return nil end
+	local slots, pools = buffer.readu32(t, 0x20) + buffer.readu32(t, 0x24) * 4294967296, buffer.readu32(t, 0x30) + buffer.readu32(t, 0x34) * 4294967296
+	local s = read(slots + (bit32.band(h, 0x1FFFF) * wide + which) * 2, 2)
+	s = s and buffer.readu16(s, 0)
+	if s == nil or s == 0xFFFF then return nil end
+	local pool, big = u64(pools + which * 16), u32(pools + which * 16 + 8)
+	if pool == nil or pool < 0x10000 or big == nil then return nil end
+	local n, list, out = u32(pool + big * s + 0x2C), u64(pool + big * s + 0x30), {}
+	if n == nil or n < 1 or n > 32 or list == nil or list < 0x10000 then return nil end
+	for i = 0, n - 1 do
+		local one = u64(list + i * 8)
+		local rec = one ~= nil and one > 0x10000 and u64(one + 0xE0)
+		local b = rec and rec > 0x10000 and read(rec, 0x120)
+		if not b or buffer.len(b) < 0x120 then return nil end
+		local kind, v = buffer.readu8(b, 0x11D), buffer.readf32(b, 0x2C)
+		if kind ~= 1 and kind ~= 2 and kind ~= 4 and kind ~= 32 or v ~= v or v < 0 or v > 1e7 then return nil end
+		table.insert(out, v)
+	end
+	return out
+end
+-- Everything that stands there, 256 at most.
+Atms.around = function(x, y, z, radius)
+	local out = {}
+	local ok, set = kit.call("ITEMSETS::CREATE_ITEMSET", "b->i32", true)
+	if not ok or type(set) ~= "number" or set <= 0 then return out, 0 end
+	local ok2, n = kit.call("ENTITY::_GET_ENTITIES_NEAR_POINT", "v3,f32,i32,i32->i32", x, y, z, radius, set, 3)
+	n = ok2 and type(n) == "number" and n or 0
+	for i = 0, math.min(n, 1500) - 1 do
+		local ok3, item = kit.call("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", "i32,i32->i32", i, set)
+		local ok4, ent = false, nil
+		if ok3 and type(item) == "number" then ok4, ent = kit.call("0x2B1050F111FB3F50", "i32->h", item) end
+		if ok4 and kit.exists(ent) then table.insert(out, ent) end
+	end
+	kit.call("ITEMSETS::DESTROY_ITEMSET", "i32->", set)
+	return out, n
+end
+-- The same, also where there is more than the game tells at a time, as in a full room: then in smaller parts.
+Atms.everything = function(x, y, z, radius)
+	local list, n = Atms.around(x, y, z, radius)
+	if (n or 0) < 250 or radius < 4 then return list end
+	local have = {}
+	for _, ent in ipairs(list) do have[ent] = true end
+	for i = 0, 7 do
+		local h = radius / 2
+		for _, ent in ipairs((Atms.everything(x + (i % 2 * 2 - 1) * h, y + (i // 2 % 2 * 2 - 1) * h, z + (i // 4 * 2 - 1) * h, radius * 0.75))) do
+			if not have[ent] then
+				have[ent] = true
+				table.insert(list, ent)
+			end
+		end
+	end
+	return list
+end
+local night = nil
+-- Known by where it stands: after a while the game gives the same lamp another handle.
+local function spot_of(ent)
+	local x, y, z = kit.coords(ent)
+	return x and string.format("%.1f %.1f %.1f", x, y, z)
+end
+local function squares()
+	local out = {}
+	for ix = -WIDE, WIDE do
+		for iy = -WIDE, WIDE do table.insert(out, { ix * 18, iy * 18 }) end
+	end
+	table.sort(out, function(a, b) return a[1] * a[1] + a[2] * a[2] < b[1] * b[1] + b[2] * b[2] end)
+	return out
+end
+-- One thing: put out, or lit again as strong as it was. What it took: 1 when it was looked into.
+local plain = {} -- kinds of things: how many without a lamp so far, false once one had some
+local function lamp(d, ent)
+	if d.seen[ent] then return 0.1 end
+	d.seen[ent], d.things = true, d.things + 1
+	-- All at once: only those put out are looked into, or it is too much for one tick.
+	local ok, now, at = true, nil, nil
+	if d.fast then at = spot_of(ent) end
+	if not d.fast or at and d.was[at] ~= nil then
+		local ok2, model = kit.call("ENTITY::GET_ENTITY_MODEL", "h->u64", ent)
+		if not ok2 then model = nil end
+		if model ~= nil and (plain[model] or 0) >= 8 then return 0.2 end
+		ok, now = pcall(Atms.strong, ent)
+		if model ~= nil and ok then
+			if now ~= nil then plain[model] = false
+			elseif plain[model] ~= false then plain[model] = (plain[model] or 0) + 1 end
+		end
+	end
+	at = ok and now ~= nil and (at or spot_of(ent))
+	if at then
+		local top = math.max(table.unpack(now))
+		if d.back ~= nil then
+			local v = d.was[at]
+			if v == nil and top == 0 and not d.zero[at] then -- pushed over, or counted under another spot: as strong as others of its kind
+				local ok3, kind = kit.call("ENTITY::GET_ENTITY_MODEL", "h->u64", ent)
+				v = ok3 and d.kinds[kind] or nil
+			end
+			if v ~= nil then
+				if d.was[at] ~= nil then d.was[at], d.left = nil, d.left - 1 end
+				if top == 0 then
+					d.back = d.back + 1
+					kit.call("GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY", "h,f32->", ent, v)
+				else d.lit = d.lit + 1 end
+			end
+		elseif top > 0 then
+			if d.was[at] == nil then d.count, d.left = d.count + 1, d.left + 1 end
+			d.was[at], d.ents[at] = top, ent
+			local ok3, kind = kit.call("ENTITY::GET_ENTITY_MODEL", "h->u64", ent)
+			if ok3 and kind ~= nil then d.kinds[kind] = top end
+			local ok2, room = kit.call("INTERIOR::GET_INTERIOR_FROM_ENTITY", "h->i32", ent)
+			if ok2 and type(room) == "number" and room ~= 0 then d.inside = (d.inside or 0) + 1 end
+			kit.call("GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY", "h,f32->", ent, 0.0)
+		elseif d.again == nil and d.was[at] == nil then d.zero[at] = true end -- was out before
+	end
+	return 1
+end
+-- A whole square at once: only to light all again when the mod stops.
+local function square(d, q)
+	for _, z in ipairs({ 0, 8 }) do
+		for _, ent in ipairs(Atms.everything(d.p.x + q[1], d.p.y + q[2], d.p.z + z, 13.5)) do lamp(d, ent) end
+	end
+end
+-- Otherwise a bit in each tick: a crowded square in one go stopped the whole mod (2/1/2027). What is found is seen to at once, as the game
+-- only keeps a few things at hand for scripts: left for the next ticks, they were lost and their lamps stayed lit.
+local A_TICK = 200
+local function afresh(d) d.squares, d.boxes = squares(), {} end
+local function some(d)
+	local cost = 0
+	while cost < A_TICK and #d.boxes > 0 do
+		local b = table.remove(d.boxes)
+		local list, n = Atms.around(b[1], b[2], b[3], b[4])
+		for _, ent in ipairs(list) do cost = cost + lamp(d, ent) end
+		cost = cost + 5
+		if (n or 0) >= 250 and b[4] >= 7 and not b.once then -- more than the game tells at a time: in smaller parts
+			local h = b[4] / 2
+			for k = 0, 7 do table.insert(d.boxes, { b[1] + (k % 2 * 2 - 1) * h, b[2] + (k // 2 % 2 * 2 - 1) * h, b[3] + (k // 4 * 2 - 1) * h, b[4] * 0.6 }) end
+			table.insert(d.boxes, { b[1], b[2], b[3], b[4] * 0.6 })
+		end
+	end
+end
+local function lights_on(why)
+	local d = night
+	if d == nil or d.back ~= nil then return end
+	d.back, d.lit, d.seen, d.again, d.till = 0, 0, {}, nil, kit.S.clock + 300
+	afresh(d)
+	kit.call("GRAPHICS::DISABLE_LODLIGHTS", "b->", false)
+	kit.log("electric box: " .. why)
+end
+-- Square by square, from the box outwards: so the dark spreads, and the light.
+local function dim()
+	local d = night
+	if d == nil then return end
+	if kit.S.clock > d.till and d.back == nil then lights_on("the power is back") end
+	if #d.boxes == 0 then
+		-- Gone through time and again, to put out what comes later (a room you walk into only gets its lamps then), and to light what was missed.
+		if d.again ~= nil then
+			if kit.S.clock < d.again then return end
+			d.again = kit.S.clock + 0.25
+			if #d.squares == 0 then
+				d.squares = squares()
+				if d.back ~= nil then d.seen = {} end
+			end
+		end
+		local q = table.remove(d.squares, 1)
+		if q == nil then return end
+		-- The first time around, what is further off is only gone over quickly.
+		local once = d.again == nil and math.max(math.abs(q[1]), math.abs(q[2])) > 18
+		for _, z in ipairs({ 8, 0 }) do table.insert(d.boxes, { d.p.x + q[1], d.p.y + q[2], d.p.z + z, 13.5, once = once }) end
+	end
+	some(d)
+	if #d.boxes > 0 then return end
+	if d.back ~= nil and (d.left <= 0 or kit.S.clock > d.till) and #d.squares == 0 then
+		night = nil
+		if d.next ~= nil then Atms.out(d.next) end
+		return kit.log("electric box: all done, " .. d.back .. " lamp(s) on again, " .. d.lit .. " were already, " .. d.left .. " not found, " .. (d.inside or 0) .. " indoors")
+	end
+	if #d.squares > 0 or d.again ~= nil then return end
+	d.again = 0
+	if d.back ~= nil and d.next ~= nil then -- lit again once over: now the other box
+		night = nil
+		Atms.out(d.next)
+	end
+	if d.back == nil then return kit.log("electric box: " .. d.count .. " lamp(s) out, of " .. d.things .. " things around, in " .. string.format("%.1f s", kit.S.clock - (d.from or kit.S.clock))) end
+	kit.log("electric box: " .. d.back .. " of " .. d.count .. " lamp(s) on again, " .. d.lit .. " were already, " .. d.left .. " still to find")
+end
+local function all_on(why) -- at once
+	lights_on(why)
+	local d = night
+	if d == nil then return end
+	d.fast, d.seen = true, {}
+	for at, ent in pairs(d.ents) do -- those still known by the same handle, without looking into them
+		if d.was[at] ~= nil and kit.exists(ent) and spot_of(ent) == at then
+			kit.call("GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY", "h,f32->", ent, d.was[at])
+			d.was[at], d.left, d.seen[ent] = nil, d.left - 1, true
+		end
+	end
+	if d.left <= 0 then
+		night = nil
+		return
+	end
+	for _, q in ipairs(squares()) do square(d, q) end
+	night = nil
+end
+local function lights_off(p)
+	local d = night
+	if d ~= nil and d.p == p then -- the same box again, its light not all back yet: what is known of its lamps is kept
+		d.back, d.again, d.next, d.seen, d.things, d.inside, d.count, d.till = nil, nil, nil, {}, 0, 0, d.left, kit.S.clock + OFF
+		afresh(d)
+	elseif d ~= nil then -- another one: first the light comes back there
+		lights_on("another box")
+		d.next = p
+		if d.again ~= nil then
+			d.again, d.seen = nil, {}
+			afresh(d)
+		end
+		return
+	else
+		night = { p = p, was = {}, ents = {}, boxes = {}, from = kit.S.clock, count = 0, left = 0, things = 0, seen = {}, zero = {}, kinds = {}, squares = squares(), till = kit.S.clock + OFF }
+	end
+	kit.call("GRAPHICS::DISABLE_LODLIGHTS", "b->", true)
+end
+Atms.out = lights_off
+-- For Undercover: is this spot within a power cut right now?
+pcall(vise.exports.provide, "waink.noir", function(x, y, z)
+	local d = night
+	if d == nil or d.back ~= nil or type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" then return false end
+	local wide = WIDE * 18 + 9
+	return math.abs(d.p.x - x) <= wide and math.abs(d.p.y - y) <= wide and math.abs(d.p.z - z) <= 20
+end)
+
+-- In the dark of a power cut, people near you see less far, crimes included: the game's own short-sighted profile (9 m, 12 at the most, instead of 60 and 120).
+-- At night, or indoors at any hour, and never in a mission. Given back after.
+local DULL, SHORT = 0.35, 0xA1EA4E52
+local dulled, dull, dull_at, dull_count, dull_said = {}, false, 0, 0, 0
+local function reach(ped)
+	local ok, far = kit.call("PED::_GET_PED_SEEING_RANGE", "h->f32", ped)
+	return ok and type(far) == "number" and far or -1
+end
+local function keen(ped)
+	dulled[ped] = nil
+	if kit.exists(ped) then kit.call("PED::_RESET_PED_SENSES_PROFILE", "h->", ped) end
+end
+local function gloom()
+	if not dull and night == nil or kit.S.clock < dull_at then return end
+	dull_at = kit.S.clock + 0.25
+	local me = kit.player()
+	local x, y, z = kit.coords(me)
+	local d, now = night, false
+	local _, mission = pcall(vise.gameui.mission_flag)
+	if d ~= nil and d.back == nil and x ~= nil and mission ~= true then
+		local wide = WIDE * 18 + 9
+		now = math.abs(d.p.x - x) <= wide and math.abs(d.p.y - y) <= wide and math.abs(d.p.z - z) <= 20
+		if now then
+			local ok, room = kit.call("INTERIOR::GET_INTERIOR_FROM_ENTITY", "h->i32", me)
+			if not ok or room == 0 then
+				local ok2, hour = kit.call("CLOCK::GET_CLOCK_HOURS", "->i32")
+				now = ok2 and type(hour) == "number" and (hour >= 20 or hour < 6)
+			end
+		end
+	end
+	if now then
+		if not dull then dull_count, dull_said = 0, 0 end
+		kit.near.folk()
+		local few = 0
+		for _, ped in ipairs(kit.folk()) do
+			if few < 12 and ped ~= me and dulled[ped] == nil and kit.exists(ped) then
+				local before = dull_said < 6 and reach(ped) or nil
+				local done = kit.call("PED::_SET_PED_SENSES_PROFILE", "h,u32->", ped, SHORT)
+				dulled[ped], few = true, few + 1
+				if done then dull_count = dull_count + 1 end
+				if before ~= nil then
+					dull_said = dull_said + 1
+					kit.log(string.format("sight: %.0f m, now %.0f m", before, reach(ped)))
+				end
+			end
+		end
+	elseif dull then
+		for ped in pairs(table.clone(dulled)) do keen(ped) end
+	end
+	if now ~= dull then kit.log(now and "dark around you: people see less far" or "no longer in the dark: " .. dull_count .. " people see as before") end
+	dull = now
+end
+-- For our other mods: how far people see you, 1 as usual.
+pcall(vise.exports.provide, "waink.vue", function() return dull and DULL or 1 end)
+
+local POWER = { id = "power", name = "Cut power", slot = 1, cost = 0, cool = 0, trace = 60, about = "Lights and cameras go out", only = function(t) return t.cam.atm and t.cam.power and not empty(t.cam) end }
+POWER.run = function(t)
+	local p = t.cam
+	local x, y = kit.coords(kit.player())
+	if x == nil then return false end
+	if (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > REACH * REACH then return no("Too far: get within " .. REACH .. " m") end
+	kit.lock("Cut power", -1, nil, function()
+		if not kit.exists(p.ent) then return no("Signal lost") end
+		p.empty, p.till = true, kit.S.clock + OFF
+		local out = Atms.dark ~= nil and Atms.dark(p) or 0
+		kit.log("electric box: " .. p.id .. " off, " .. out .. " camera(s) out")
+		lights_off(p)
+		kit.near.folk()
+		send_one(p)
+	end, function()
+		kit.log("electric box: given up, it can be tried again") -- nothing on the screen would say that it is locked
+	end)
+	return true
+end
+Atms.hacks = { JACKPOT, SNACK, POWER }
+
+---------------------------------------------------------------- taken to a box, from the test menu
+
+-- The nearest electric box the game has around you, or the spot where the last one was known. You end up in front of it: on the side from which a ray
+-- meets the box itself, with floor under your feet.
+local HOME = { x = -2604.84, y = -3497.22, z = 9.12, h = 3.049 } -- a spot in front of one
+local trip = nil
+-- They belong to the map itself, and the question for the closest thing of a model finds none of them: so all things around are gone through.
+local NAMES = {}
+for _, m in ipairs(Atms.MODELS) do
+	if m.power then NAMES[vise.mm3_64(m.name)] = m.name end
+end
+Atms.boxes = function(x, y, z, radius)
+	local out, all, n = {}, Atms.around(x, y, z, radius)
+	for _, ent in ipairs(all) do
+		local ok, model = kit.call("ENTITY::GET_ENTITY_MODEL", "h->u64", ent)
+		if ok and NAMES[model] ~= nil then table.insert(out, { ent = ent, name = NAMES[model] }) end
+	end
+	return out, n
+end
+-- The game gives 256 things at most at a time, so the place is gone through in squares, from you outwards, one a tick. True when all is done.
+local STEP, RINGS = 18, 5
+local SQUARES = {}
+for ix = -RINGS, RINGS do
+	for iy = -RINGS, RINGS do table.insert(SQUARES, { ix * STEP, iy * STEP, math.max(math.abs(ix), math.abs(iy)) }) end
+end
+table.sort(SQUARES, function(a, b) return a[1] * a[1] + a[2] * a[2] < b[1] * b[1] + b[2] * b[2] end)
+local function search(s)
+	s.i = s.i + 1
+	local q = SQUARES[s.i]
+	if q == nil or s.best ~= nil and s.i > s.stop then return true end
+	for _, b in ipairs((Atms.boxes(s.x + q[1], s.y + q[2], s.z, STEP * 0.75))) do
+		local bx, by, bz = kit.coords(b.ent)
+		local key = bx ~= nil and string.format("%.1f %.1f %.1f", bx, by, bz) or ""
+		if bx ~= nil and not s.seen[key] then
+			s.seen[key], s.count = true, s.count + 1
+			local far = math.sqrt((bx - s.x) ^ 2 + (by - s.y) ^ 2 + (bz - s.z) ^ 2)
+			if s.best == nil or far < s.best.far then
+				local spot = Atms.before(b.ent, b.name, bx, by, bz)
+				if spot ~= nil then
+					if s.best == nil then s.stop = s.i + 9 end
+					spot.far, spot.name, s.best = far, b.name, spot
+				elseif s.count <= 8 then kit.log("electric box: " .. b.name .. " " .. key .. ", no place in front of it") end
+			end
+		end
+	end
+	return false
+end
+local function begin_search()
+	local x, y, z = kit.coords(kit.player())
+	return { t = 0, i = 0, stop = 0, count = 0, seen = {}, x = x or 0, y = y or 0, z = z or 0 }
+end
+Atms.before = function(ent, name, bx, by, bz)
+	local least, most = kit.extent(vise.mm3_64(name))
+	local mid = least ~= nil and bz + (least[3] + most[3]) / 2 or bz
+	local best, least = nil, -2
+	for _, far in ipairs({ 1.1, 0.8 }) do
+		for i = 0, 7 do
+			local dx, dy = kit.direction(0, kit.heading(ent) + i * PI / 4)
+			local x, y = bx + dx * far, by + dy * far
+			local hit, what, _, _, _, nx, ny = kit.probe(x, y, mid, bx, by, mid)
+			local square = hit and nx ~= nil and nx * dx + ny * dy or -1 -- the most head-on of them
+			if hit and what == ent and square > least + 0.05 then
+				local floor, _, _, _, low = kit.probe(x, y, mid, x, y, mid - 3)
+				if floor and low < mid - 0.2 and not kit.blocked(x, y, low + 0.3, x, y, low + 1.8) then best, least = { x = x, y = y, z = low + 1, h = math.atan2(dx, -dy) }, square end
+			end
+		end
+		if best ~= nil then return best end
+	end
+	return nil
+end
+local function put(s)
+	local me = kit.player()
+	kit.call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", me, s.x, s.y, s.z, false, false, false, 0.0)
+	kit.call("ENTITY::SET_ENTITY_HEADING", "h,f32->", me, s.h)
+end
+pcall(function()
+	vise.exports.provide("waink.boitier", function()
+		local ok, car = kit.call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", kit.player(), false, false, false)
+		local ok2, mission = pcall(vise.gameui.mission_flag)
+		if not ok or car ~= false or ok2 and mission == true or trip ~= nil then
+			kit.log("electric box: not taken there, on foot and outside missions only")
+			return false
+		end
+		trip = begin_search()
+		return true
+	end)
+end)
+local function travel(dt)
+	local s = trip
+	if s == nil then return end
+	s.t = s.t + dt
+	if s.far then -- held still until the place is there
+		kit.call("STREAMING::REQUEST_COLLISION_AT_COORD", "v3->", HOME.x, HOME.y, HOME.z)
+		local ok, there = kit.call("ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY", "h->b", kit.player())
+		if s.t < 4 or not (ok and there == true) and s.t < 12 then return end
+		put(HOME)
+		kit.call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", kit.player(), false)
+		trip = nil
+		return kit.log("electric box: taken to the known one")
+	end
+	if not search(s) then return end
+	local spot = s.best
+	if spot ~= nil then
+		trip = nil
+		put(spot)
+		return kit.log(string.format("electric box: taken to %s, %.0f m away, %.2f %.2f %.2f, %.2f", spot.name, spot.far, spot.x, spot.y, spot.z, spot.h))
+	end
+	kit.log("electric box: " .. s.count .. " around here, no way to stand in front of one")
+	if HOME == nil then
+		trip = nil
+		return kit.toast("No electric box around here", true)
+	end
+	kit.call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", kit.player(), true)
+	put(HOME)
+	s.far, s.t = true, 0
+end
+
 
 -- One comes out: it drops from the front of the machine, and the game does the rest.
 local function throw(job, ent)
@@ -402,6 +1167,11 @@ end
 -- Every tick. dt: seconds.
 Atms.tend = function(dt)
 	watched()
+	treat()
+	visited()
+	dim()
+	gloom()
+	travel(dt)
 	for i = #Atms.late, 1, -1 do
 		local a = Atms.late[i]
 		if kit.S.clock >= (a.look or 0) then
@@ -470,7 +1240,15 @@ Atms.tend = function(dt)
 end
 
 Atms.leave = function()
-	crime = nil
+	crime, free = nil, nil
+	for ped, v in pairs(visits) do
+		if kit.near.free(ped, true) and calm(ped) then home(v, "mod off") end
+	end
+	pcall(all_on, "mod off")
+	for ped in pairs(table.clone(dulled)) do pcall(keen, ped) end
+	dull = false
+	if trip ~= nil and trip.far then kit.call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", kit.player(), false) end
+	trip = nil
 	while #Atms.loot > 0 do gone(#Atms.loot) end
 	Atms.jobs = {}
 end

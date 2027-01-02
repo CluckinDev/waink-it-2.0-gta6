@@ -14,7 +14,7 @@ Safes.MODELS = {
 	{ name = "prop_am_rob_safe_reinforced_small_01a", level = 2 }, { name = "prop_am_rob_safe_reinforced_medium_01a", level = 3 }, { name = "prop_am_rob_safe_reinforced_large_01a", level = 3 },
 	{ name = "prop_am_rob_safe_small_keylock_01a", level = 0 }, { name = "prop_am_rob_safe_medium_keylock_01a", level = 0 },
 }
-local KIND, REACH, SHUT = 1, 4, 120 -- the kind of device; metres; seconds a keypad stays shut after a wrong code
+local KIND, REACH, SHUT = 1, 15, 120 -- the kind of device; metres; seconds a keypad stays shut after a wrong code
 local kit, shop = nil, nil
 
 -- given: what lib/patchbay_cams.luau was given, with lock(title, level, kind, won, lost). shops: its ways to talk to a shop.
