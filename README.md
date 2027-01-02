@@ -55,6 +55,13 @@ Optional: each mod also runs on its own.
 - Buttons go back to the game as soon as you close WAiNK.
 - The mod works again after you load another save.
 
+## Keyboard and mouse: a fork by trustxix
+
+[trustxix's fork](https://github.com/trustxix/gta6-mod-waink-it-2) adds keyboard and mouse controls that follow the keys set in the game, with an archive for Windows. Thank you!
+
+- It is based on 2.0.29, so it does not have electric boxes, vending machines and the other changes of 2.3.5.
+- Its author says it was tested against a simulated game, not played yet. I have not tested it either.
+
 ## Requirements
 
 - GTA VI **1.0.2.1**. Other versions are not supported.
